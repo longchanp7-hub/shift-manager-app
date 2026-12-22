@@ -42,6 +42,37 @@ async function checkViewport(browser, name, viewport) {
     await page.waitForTimeout(300);
   }
 
+  if (viewport.width <= 760) {
+    for (const view of ['week', 'month']) {
+      await page.click('[data-mobile-view="' + view + '"]');
+      await page.waitForSelector('[data-mobile-view="' + view + '"].active');
+      await page.waitForSelector('.mobile-agenda:not(.hidden) .mobile-day-card');
+    }
+  } else {
+    for (const [view, strip, grid] of [
+      ['week', '.calendar-wrap', '.calendar'],
+      ['month', '.month-wrap', '.month-grid']
+    ]) {
+      await page.click('[data-view="' + view + '"]');
+      const metrics = await page.locator(strip).evaluate((el, grid) => ({
+        viewport: innerWidth,
+        page: document.documentElement.scrollWidth,
+        width: el.clientWidth,
+        scroll: el.scrollWidth,
+        columns: getComputedStyle(el.querySelector(grid)).gridTemplateColumns.split(' ').map(parseFloat)
+      }), grid);
+      const days = view === 'week' ? metrics.columns.slice(1) : metrics.columns;
+      if (metrics.page > metrics.viewport + 2 || days.length !== 7 ||
+          days.some(width => width < (view === 'week' ? 68 : 60))) {
+        throw new Error(`${name} ${view}: unreadable or overflowing calendar: ${JSON.stringify(metrics)}`);
+      }
+      if (viewport.width === 840 && metrics.scroll > metrics.width + 2) {
+        throw new Error(`${name} ${view}: calendar unnecessarily scrolls at Fold/tablet width: ${JSON.stringify(metrics)}`);
+      }
+    }
+    await page.click('[data-view="week"]');
+  }
+
   const geometry = await page.evaluate(() => ({
     bodyWidth: document.body.scrollWidth,
     viewportWidth: window.innerWidth,
@@ -69,8 +100,12 @@ async function checkViewport(browser, name, viewport) {
   const browser = await chromium.launch({ headless: true });
   try {
     const mobile = await checkViewport(browser, 'mobile-390', { width: 390, height: 844 });
-    const desktop = await checkViewport(browser, 'desktop-1280', { width: 1280, height: 900 });
-    const report = { ok: true, pageUrl, checkedAt: new Date().toISOString(), mobile, desktop };
+    const foldOuter = await checkViewport(browser, 'fold-outer-411', { width: 411, height: 900 });
+    const foldAgenda = await checkViewport(browser, 'fold-agenda-674', { width: 674, height: 850 });
+    const foldInner = await checkViewport(browser, 'fold-inner-840', { width: 840, height: 900 });
+    const tablet = await checkViewport(browser, 'tablet-1024', { width: 1024, height: 900 });
+    const desktop = await checkViewport(browser, 'desktop-1440', { width: 1440, height: 900 });
+    const report = { ok: true, pageUrl, checkedAt: new Date().toISOString(), mobile, foldOuter, foldAgenda, foldInner, tablet, desktop };
     fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
   } finally {

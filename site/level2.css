@@ -28,14 +28,17 @@
   .calendar-wrap,.month-wrap{display:none}
   .availability-table{min-width:520px}
 }
-@media(min-width:761px) and (max-width:1100px){
+html,body{max-width:100%}
+.layout > main{min-width:0}
+.calendar{min-width:940px;grid-template-columns:105px repeat(7,minmax(120px,1fr))}
+.month-grid{min-width:770px;grid-template-columns:repeat(7,minmax(110px,1fr))}
+
+/* Give Fold/tablet-sized layouts usable day columns without a desktop-width grid. */
+@media(min-width:761px) and (max-width:1240px){
   .layout{grid-template-columns:220px minmax(0,1fr)}
-  .layout main{min-width:0}
-  .calendar{min-width:0;grid-template-columns:88px repeat(7,minmax(0,1fr))}
-  .month-grid{min-width:0;grid-template-columns:repeat(7,minmax(0,1fr))}
+  .calendar{min-width:0;grid-template-columns:88px repeat(7,minmax(68px,1fr))}
+  .month-grid{min-width:0;grid-template-columns:repeat(7,minmax(60px,1fr))}
+  .shift-actions{flex-wrap:wrap}
   .calendar-wrap,.month-wrap,.table-wrap{overflow:auto}
 }
 
-html,body{max-width:100%}
-.calendar{min-width:940px;grid-template-columns:105px repeat(7,minmax(120px,1fr))}
-.month-grid{min-width:770px;grid-template-columns:repeat(7,minmax(110px,1fr))}
