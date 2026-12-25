@@ -37,3 +37,31 @@ test('service worker activation keeps sibling GitHub Pages app caches', async ()
   assert.deepEqual(deleted.sort(), ownedOld.sort());
   assert.equal(claims, 1);
 });
+
+test('staffing counts distinct employees across overlapping shifts', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'site', 'index.html'), 'utf8');
+  const fn = source.match(/^function shortagesForDate\(date\).*$/m)?.[0];
+  assert.ok(fn, 'production shortage calculation must be available');
+  const date = '2026-12-25';
+  const row = (employeeId, start = '18:00', end = '19:00', type = 'work', day = date) => ({ employeeId, start, end, type, date: day });
+  const req = { start: '18:00', end: '19:00', count: 2 };
+  function evaluate(shifts, requirement = req) {
+    const context = {
+      state: { shifts },
+      applicableRequirements: () => [requirement],
+      isStaffingType: type => type === 'work',
+      minutes: value => { const [h, m] = value.split(':').map(Number); return h * 60 + m; },
+      clock: value => `${String(Math.floor(value % 1440 / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`,
+      date,
+    };
+    const result = vm.runInNewContext(fn + '\nshortagesForDate(date)', context, { filename: 'staffing-regression.js' });
+    return JSON.parse(JSON.stringify(result)).map(({ start, end, have }) => [start, end, have]);
+  }
+  assert.deepEqual(evaluate([row('a'), row('a')]), [['18:00', '19:00', 1]]);
+  assert.deepEqual(evaluate([row('a'), row('b')]), []);
+  assert.deepEqual(evaluate([row('a'), row('a'), row('b')]), []);
+  assert.deepEqual(evaluate([row('a'), row('a', '18:30', '19:30'), row('b', '18:00', '18:30')]), [['18:30', '19:00', 1]]);
+  assert.deepEqual(evaluate([row('a'), row('b', '18:00', '19:00', 'leave'), row('c', '18:00', '19:00', 'work', '2026-12-24')]), [['18:00', '19:00', 1]]);
+  assert.deepEqual(evaluate([row('a'), row('')]), [['18:00', '19:00', 1]]);
+  assert.deepEqual(evaluate([row('a', '23:00', '01:00'), row('a', '23:00', '01:00')], { start: '23:00', end: '01:00', count: 2 }), [['23:00', '01:00', 1]]);
+});
