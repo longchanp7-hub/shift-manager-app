@@ -40,8 +40,8 @@ test('service worker activation keeps sibling GitHub Pages app caches', async ()
 
 test('staffing counts distinct employees across overlapping shifts', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'site', 'index.html'), 'utf8');
-  const fn = source.match(/^function shortagesForDate\(date\).*$/m)?.[0];
-  assert.ok(fn, 'production shortage calculation must be available');
+  const fn = [source.match(/^function pad\(n\).*$/m)?.[0], source.match(/^function pdate\(s\).*$/m)?.[0], source.match(/^function shortagesForDate\(date\).*$/m)?.[0]].join('\n');
+  assert.ok(fn.includes('function shortagesForDate'), 'production shortage calculation must be available');
   const date = '2026-12-25';
   const row = (employeeId, start = '18:00', end = '19:00', type = 'work', day = date) => ({ employeeId, start, end, type, date: day });
   const req = { start: '18:00', end: '19:00', count: 2 };
@@ -64,4 +64,9 @@ test('staffing counts distinct employees across overlapping shifts', () => {
   assert.deepEqual(evaluate([row('a'), row('b', '18:00', '19:00', 'leave'), row('c', '18:00', '19:00', 'work', '2026-12-24')]), [['18:00', '19:00', 1]]);
   assert.deepEqual(evaluate([row('a'), row('')]), [['18:00', '19:00', 1]]);
   assert.deepEqual(evaluate([row('a', '23:00', '01:00'), row('a', '23:00', '01:00')], { start: '23:00', end: '01:00', count: 2 }), [['23:00', '01:00', 1]]);
+  assert.deepEqual(evaluate([row('a', '23:00', '01:00', 'work', '2026-12-24')], { start: '00:00', end: '01:00', count: 1 }), []);
+  assert.deepEqual(evaluate([row('a', '23:00', '00:00'), row('b', '00:00', '01:00', 'work', '2026-12-26')], { start: '23:00', end: '01:00', count: 1 }), []);
+  assert.deepEqual(evaluate([row('a', '23:00', '01:00', 'work', '2026-12-24'), row('a', '00:00', '01:00')], { start: '00:00', end: '01:00', count: 2 }), [['00:00', '01:00', 1]]);
+  assert.deepEqual(evaluate([row('a', '23:00', '00:30'), row('b', '00:30', '01:00', 'work', '2026-12-26')], { start: '23:00', end: '01:00', count: 1 }), []);
+  assert.deepEqual(evaluate([row('a', '23:00', '00:00'), row('b', '00:30', '01:00', 'work', '2026-12-26')], { start: '23:00', end: '01:00', count: 1 }), [['00:00', '00:30', 0]]);
 });
