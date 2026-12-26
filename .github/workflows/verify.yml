@@ -20,3 +20,20 @@ jobs:
         run: python3 scripts/predeploy_check.py
       - name: Test service-worker cache isolation
         run: node --test scripts/sw-cache.test.cjs
+
+      - name: Install isolated browser test tools for proposed changes
+        if: github.event_name == 'pull_request'
+        run: |
+          npm install --prefix /tmp/shift-browser --no-save --package-lock=false playwright@1.62.1
+          /tmp/shift-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify candidate app before publishing
+        if: github.event_name == 'pull_request'
+        env:
+          PAGE_URL: http://127.0.0.1:8765/
+          PLAYWRIGHT_MODULE: /tmp/shift-browser/node_modules/playwright
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 -d site >/tmp/shiftsite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do curl -fsS "$PAGE_URL" >/dev/null && break; sleep 1; done
+          node scripts/browser-smoke.cjs

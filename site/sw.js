@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "shift-manager-";
-const CACHE = "shift-manager-v8-20261225";
+const CACHE = "shift-manager-v9-20261226";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./level2.css?v=20261222-fold-layout", "./level2.js"];
 
 self.addEventListener("install", event => {
