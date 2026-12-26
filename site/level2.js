@@ -54,17 +54,20 @@ function normalizePack(raw){
   }};
 }
 function exportPack(){
+  if(!window.shiftManagerStorageFresh?.())return;
   const s=readState();
   const pack={$schema:PACK_SCHEMA,version:PACK_VERSION,name:`${s.settings?.appName||"シフト管理"} カスタマイズ`,description:"この端末のカスタマイズ設定を書き出した機能パックです。従業員・シフト実績は含みません。",createdAt:new Date().toISOString(),config:{settings:clone(s.settings||DEFAULT_SETTINGS),shiftTypes:clone(s.shiftTypes||DEFAULT_SHIFT_TYPES),customFields:clone(s.customFields||[]),rules:clone(s.rules||DEFAULT_RULES),requirements:clone(s.requirements||[])}};
   const text=JSON.stringify(pack,null,2),blob=new Blob([text],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`shift-feature-pack-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   showPackStatus("機能パックを書き出しました。従業員・シフト実績は含まれません。")
 }
 function copyPackJson(){
+  if(!window.shiftManagerStorageFresh?.())return;
   const s=readState(),pack={$schema:PACK_SCHEMA,version:PACK_VERSION,name:`${s.settings?.appName||"シフト管理"} カスタマイズ`,description:"ChatGPTなどで編集できる機能パック",config:{settings:s.settings||DEFAULT_SETTINGS,shiftTypes:s.shiftTypes||DEFAULT_SHIFT_TYPES,customFields:s.customFields||[],rules:s.rules||DEFAULT_RULES,requirements:s.requirements||[]}},text=JSON.stringify(pack,null,2);
   navigator.clipboard?.writeText(text).then(()=>showPackStatus("現在の機能パックJSONをコピーしました。"),()=>{const ta=$("#packJsonText");if(ta){ta.value=text;ta.select()}showPackStatus("JSON欄に出力しました。")});
 }
 function mergeUnique(current,incoming,key="id"){const out=clone(current||[]),idx=new Map(out.map((x,i)=>[x[key],i]));incoming.forEach(x=>{if(idx.has(x[key]))out[idx.get(x[key])]={...out[idx.get(x[key])],...x};else{idx.set(x[key],out.length);out.push(clone(x))}});return out}
 function applyPack(pack,mode="merge",includeRequirements=false){
+  if(!window.shiftManagerStorageFresh?.())return;
   const p=normalizePack(pack),s=readState(),usedTypes=new Set((s.shifts||[]).map(x=>x.type||"work"));
   if(mode==="replace"){
     const incomingIds=new Set(p.config.shiftTypes.map(t=>t.id));
@@ -82,6 +85,7 @@ function applyPack(pack,mode="merge",includeRequirements=false){
     if(includeRequirements)s.requirements=mergeRequirements(s.requirements||[],p.config.requirements);
   }
   DEFAULT_SHIFT_TYPES.forEach(d=>{const x=s.shiftTypes.find(t=>t.id===d.id);if(!x)s.shiftTypes.push(clone(d));else if(d.id==="work")Object.assign(x,{enabled:true,showTime:true,countsAsWork:true,countsForStaffing:true,protected:true})});
+  if(!window.shiftManagerStorageFresh?.())return;
   writeState(s);sessionStorage.setItem("shift_l2_notice",`「${p.name}」を${mode==="replace"?"置き換え":"追加"}で適用しました。`);location.reload();
 }
 function mergeRequirements(a,b){const key=r=>`${r.day}|${r.start}|${r.end}|${r.count}`,seen=new Set(a.map(key));return [...a,...b.filter(r=>!seen.has(key(r)))].slice(0,100)}

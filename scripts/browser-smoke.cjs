@@ -96,6 +96,50 @@ async function checkViewport(browser, name, viewport) {
   return geometry;
 }
 
+// Real form flow in a fresh browser context with two windows sharing only artificial test data.
+async function checkMutationSafety(browser) {
+  const assert = require('node:assert/strict');
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true, serviceWorkers: 'block' });
+  const key = 'simple_shift_manager_v3', hist = 'simple_shift_manager_history_v3';
+  const now = new Date(), date = [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-');
+  const seed = { employees: [{id:'a',name:'架空甲',color:'#2563eb'},{id:'b',name:'架空乙',color:'#dc2626'}], shifts: [], requirements: [{id:'r',day:String(now.getDay()),start:'18:00',end:'18:30',count:1}] };
+  const bytes = p => p.evaluate(([k,h]) => [localStorage.getItem(k),localStorage.getItem(h)],[key,hist]);
+  const dialogs = p => {const messages=[];p.on('dialog',async d=>{messages.push(d.message());await d.accept()});return messages};
+  const add = async (p,employee,start,end) => {
+    await p.click('#addShiftTop'); await p.selectOption('#shiftEmployee',employee);
+    await p.fill('#shiftDate',date); await p.fill('#startTime',start); await p.fill('#endTime',end);
+    await p.click('#shiftForm button[type=submit]');
+  };
+  const a=await context.newPage(); const al=dialogs(a);
+  await a.goto(pageUrl); await a.evaluate(([k,h,s])=>{localStorage.setItem(k,JSON.stringify(s));localStorage.setItem(h,'[]')},[key,hist,seed]); await a.reload();
+  const b=await context.newPage(); const bl=dialogs(b); await b.goto(pageUrl);
+  await add(a,'a','18:00','18:30');
+  const saved=await bytes(a); assert.equal(JSON.parse(saved[0]).shifts.length,1);
+  const downloads=[];b.on('download',d=>downloads.push(d));
+  await b.click('#exportBtn');await b.waitForTimeout(250);
+  assert.equal(downloads.length,0);assert.match(bl.at(-1),/再読み込み/);
+  await add(b,'b','19:00','20:00');assert.deepEqual(await bytes(a),saved);assert.match(bl.at(-1),/再読み込み/);
+  await b.reload();await add(b,'b','19:00','20:00');
+  const updated=await bytes(a);assert.deepEqual(JSON.parse(updated[0]).shifts.map(s=>s.employeeId),['a','b']);
+  await a.click('#undoBtn');assert.deepEqual(await bytes(a),updated);assert.match(al.at(-1),/再読み込み/);
+  await a.click('#copyWeekBtn');assert.deepEqual(await bytes(a),updated);assert.match(al.at(-1),/再読み込み/);
+  await a.locator('#importFile').setInputFiles({name:'dummy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(seed))});
+  await a.waitForFunction(()=>!document.querySelector('#importFile').value);
+  assert.deepEqual(await bytes(a),updated);assert.match(al.at(-1),/再読み込み/);
+  await a.reload();
+  const download=await Promise.all([a.waitForEvent('download'),a.click('#exportBtn')]).then(x=>x[0]);
+  assert.equal(JSON.parse(fs.readFileSync(await download.path(),'utf8')).shifts.length,2);
+  await add(a,'a','18:00','18:00');assert.deepEqual(await bytes(a),updated);assert.match(al.at(-1),/異なる/);
+  await a.click('[data-close="shiftModal"]');
+  await add(a,'a','23:00','01:00');assert.equal(JSON.parse((await bytes(a))[0]).shifts.length,3);
+  // Simulate an existing zero-duration record without editing or deleting it.
+  const legacy={...seed,shifts:[{id:'eq',employeeId:'a',date,type:'work',start:'18:00',end:'18:00'}]};
+  await a.evaluate(([k,h,s])=>{localStorage.setItem(k,JSON.stringify(s));localStorage.setItem(h,'[]')},[key,hist,legacy]);await a.reload();
+  assert.equal((await a.locator('#shortageCount').innerText()).trim(),'1');
+  assert.equal(JSON.parse((await bytes(a))[0]).shifts[0].id,'eq');
+  await context.close();return {ok:true,staleBackup:true,staleSave:true,staleUndo:true,staleCopy:true,staleRestore:true,equalTime:true,overnight:true};
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -105,7 +149,8 @@ async function checkViewport(browser, name, viewport) {
     const foldInner = await checkViewport(browser, 'fold-inner-840', { width: 840, height: 900 });
     const tablet = await checkViewport(browser, 'tablet-1024', { width: 1024, height: 900 });
     const desktop = await checkViewport(browser, 'desktop-1440', { width: 1440, height: 900 });
-    const report = { ok: true, pageUrl, checkedAt: new Date().toISOString(), mobile, foldOuter, foldAgenda, foldInner, tablet, desktop };
+    const mutationSafety = await checkMutationSafety(browser);
+    const report = { mutationSafety, ok: true, pageUrl, checkedAt: new Date().toISOString(), mobile, foldOuter, foldAgenda, foldInner, tablet, desktop };
     fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
   } finally {
